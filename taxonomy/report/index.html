@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>类目改版 · 标注转换与模型比较报告</title>
+<style>
+  :root {
+    --bg: #f5f6f8; --card: #fff; --ink: #1f2430; --muted: #6b7280;
+    --line: #e3e6eb; --accent: #2563eb;
+    --c-11: #0ea5e9; --c-rename: #8b5cf6; --c-move: #f59e0b;
+    --c-merge: #10b981; --c-split: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang SC", "Microsoft YaHei",
+         "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
+         font-size: 14px; }
+  header { background: #111827; color: #fff; padding: 14px 24px; }
+  header h1 { margin: 0 0 4px; font-size: 18px; }
+  header .sub { color: #9ca3af; font-size: 12.5px; }
+  nav { display: flex; gap: 4px; background: var(--card);
+        padding: 0 16px; border-bottom: 1px solid var(--line);
+        position: sticky; top: 0; z-index: 20; }
+  nav button { border: 0; background: none; padding: 13px 16px; font-size: 14px;
+        color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button.active { color: var(--accent); border-bottom-color: var(--accent);
+        font-weight: 600; }
+  main { padding: 20px 24px 60px; max-width: 1280px; margin: 0 auto; }
+  .tab { display: none; } .tab.active { display: block; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px,1fr));
+        gap: 12px; margin-bottom: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+        padding: 14px 16px; }
+  .card .k { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+  .card .v { font-size: 22px; font-weight: 700; }
+  .card .v small { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+        padding: 16px 18px; margin-bottom: 16px; }
+  .panel h2 { margin: 0 0 12px; font-size: 15px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 7px 9px; border-bottom: 1px solid var(--line); text-align: right;
+        white-space: nowrap; }
+  th:first-child, td:first-child, td.l { text-align: left; white-space: normal; }
+  th { color: var(--muted); font-weight: 600; background: #fafbfc; position: sticky;
+        top: 45px; }
+  tr:hover td { background: #f8faff; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px;
+        color: #fff; }
+  .tag.one_to_one { background: var(--c-11); }
+  .tag.rename { background: var(--c-rename); }
+  .tag.move { background: var(--c-move); }
+  .tag.merge { background: var(--c-merge); }
+  .tag.split { background: var(--c-split); }
+  .tag.error { background: #dc2626; } .tag.warning { background: #d97706; }
+  .tag.ok { background: #16a34a; }
+  .scroll { max-height: 560px; overflow: auto; border: 1px solid var(--line);
+        border-radius: 8px; }
+  .muted { color: var(--muted); }
+  .good { color: #16a34a; font-weight: 600; }
+  .bad { color: #dc2626; font-weight: 600; }
+  input[type=search], select { padding: 7px 10px; border: 1px solid var(--line);
+        border-radius: 8px; font-size: 13px; width: 260px; }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+        margin-bottom: 12px; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px;
+        color: var(--muted); }
+  .legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block;
+        margin-right: 4px; }
+  /* 关系图 */
+  #graphWrap { background: #fbfcfe; border: 1px solid var(--line); border-radius: 8px;
+        height: 640px; overflow: hidden; position: relative; }
+  #graphSvg { width: 100%; height: 100%; cursor: grab; }
+  #graphSvg.drag { cursor: grabbing; }
+  .g-old-node rect { fill: #eff6ff; stroke: #93c5fd; }
+  .g-new-node rect { fill: #f0fdf4; stroke: #86efac; }
+  .g-node text { font-size: 11px; fill: #374151; }
+  .g-node.dim { opacity: .12; }
+  .edge { fill: none; stroke-width: 1.4; opacity: .55; }
+  .edge.dim { opacity: .05; }
+  .edge.hl { stroke-width: 3; opacity: 1; }
+  #tip { position: absolute; pointer-events: none; background: rgba(17,24,39,.94);
+        color: #fff; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+        max-width: 320px; display: none; z-index: 10; line-height: 1.5; }
+  .bar { height: 8px; border-radius: 4px; background: #e5e7eb; overflow: hidden;
+        min-width: 90px; display: inline-block; vertical-align: middle; }
+  .bar > i { display: block; height: 100%; background: var(--accent); }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+  .delta-pos { color: #16a34a; } .delta-neg { color: #dc2626; }
+</style>
+</head>
+<body>
+<header>
+  <h1>商品类目改版 · 标注转换与模型比较报告</h1>
+  <div class="sub" id="subtitle"></div>
+</header>
+<nav id="nav"></nav>
+<main>
+  <!-- 总览 -->
+  <section class="tab" id="tab-overview">
+    <div class="cards" id="ovCards"></div>
+    <div class="panel">
+      <h2>改版规则校验结果</h2>
+      <div id="issueSummary"></div>
+    </div>
+    <div class="panel">
+      <h2>验收指标速览</h2>
+      <div id="acceptCards" class="grid2"></div>
+    </div>
+  </section>
+
+  <!-- 关系图 -->
+  <section class="tab" id="tab-graph">
+    <div class="panel">
+      <div class="toolbar">
+        <input type="search" id="graphSearch" placeholder="搜索类名 / 类 ID（如 细分、合并）">
+        <select id="relFilter">
+          <option value="">全部关系</option>
+          <option value="one_to_one">一对一</option>
+          <option value="rename">改名</option>
+          <option value="move">挪位置</option>
+          <option value="merge">多合一</option>
+          <option value="split">一拆多</option>
+        </select>
+        <span class="legend">
+          <span><i style="background:var(--c-11)"></i>一对一</span>
+          <span><i style="background:var(--c-rename)"></i>改名</span>
+          <span><i style="background:var(--c-move)"></i>挪位置</span>
+          <span><i style="background:var(--c-merge)"></i>多合一</span>
+          <span><i style="background:var(--c-split)"></i>一拆多</span>
+        </span>
+      </div>
+      <div id="graphWrap">
+        <svg id="graphSvg" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div id="tip"></div>
+      </div>
+      <p class="muted" style="margin-bottom:0">滚轮缩放、拖拽平移；悬停节点查看完整类目路径与关系。</p>
+    </div>
+  </section>
+
+  <!-- 转换情况 -->
+  <section class="tab" id="tab-conversion">
+    <div class="panel">
+      <h2>拆分家族半自动归类情况</h2>
+      <div class="scroll"><table id="familyTable"></table></div>
+    </div>
+    <div class="panel">
+      <h2>逐新类转换明细</h2>
+      <div class="toolbar">
+        <input type="search" id="classSearch" placeholder="搜索新类名 / ID">
+        <select id="classRelFilter">
+          <option value="">全部来源关系</option>
+          <option value="split">一拆多</option><option value="merge">多合一</option>
+          <option value="other">一对一/改名/挪位置</option>
+        </select>
+      </div>
+      <div class="scroll"><table id="classTable"></table></div>
+    </div>
+  </section>
+
+  <!-- 模型对比 -->
+  <section class="tab" id="tab-models">
+    <div class="panel">
+      <h2>同口径总体指标（同一测试集 / 同一新类目体系）</h2>
+      <table id="modelTable"></table>
+    </div>
+    <div class="panel">
+      <h2>按关系分组的宏 F1（拆开的类与合并的类分开报）</h2>
+      <table id="groupTable"></table>
+    </div>
+    <div class="panel">
+      <h2>「把拆开的类全部丢掉」对照</h2>
+      <table id="dropTable"></table>
+      <p class="muted" style="margin-bottom:0">有效准确率 = 保留子集准确率 × 测试覆盖率，
+        即把被丢弃样本按错误计回全量口径。</p>
+    </div>
+  </section>
+
+  <!-- 逐类指标 -->
+  <section class="tab" id="tab-perclass">
+    <div class="panel">
+      <h2>新旧模型逐类指标对比</h2>
+      <div class="toolbar">
+        <input type="search" id="pcSearch" placeholder="搜索新类名 / ID">
+        <select id="pcModelA">
+          <option value="old_projected">旧模型(投影)</option>
+        </select>
+        <span class="muted">vs</span>
+        <select id="pcModelB">
+          <option value="new_auto">新模型·全量自动转换</option>
+        </select>
+      </div>
+      <div class="scroll"><table id="pcTable"></table></div>
+    </div>
+  </section>
+</main>
+
+<script src="report_data.js"></script>
+<script>
+const D = window.REPORT_DATA;
+const REL_NAME = {one_to_one:"一对一", rename:"改名", move:"挪位置",
+                  merge:"多合一", split:"一拆多"};
+const REL_COLOR = {one_to_one:"#0ea5e9", rename:"#8b5cf6", move:"#f59e0b",
+                   merge:"#10b981", split:"#ef4444"};
+const pct = (x, d=1) => x == null ? "—" : (x*100).toFixed(d) + "%";
+const f3 = x => x == null ? "—" : x.toFixed(3);
+const esc = s => String(s).replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+
+// ---------- 导航 ----------
+const TABS = [["overview","总览"],["graph","关系图"],["conversion","转换情况"],
+              ["models","模型对比"],["perclass","逐类指标"]];
+const nav = document.getElementById("nav");
+TABS.forEach(([id,name],i) => {
+  const b = document.createElement("button");
+  b.textContent = name; b.className = i===0 ? "active":"";
+  b.onclick = () => {
+    nav.querySelectorAll("button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+    document.getElementById("tab-"+id).classList.add("active");
+    if (id==="graph") drawGraph();
+  };
+  nav.appendChild(b);
+});
+document.querySelector(".tab").classList.add("active");
+
+// ---------- 总览 ----------
+const s = D.summary;
+document.getElementById("subtitle").textContent =
+  `旧类目 ${s.n_old} 个 → 新类目 ${s.n_new} 个 ｜ 仿真图片 ${s.n_images.toLocaleString()} 张` +
+  ` ｜ 测试集 ${s.n_test.toLocaleString()} 张 ｜ 人工重标 ${s.n_human.toLocaleString()} 张`;
+const relStats = s.relation_stats, relLabels = s.relation_labels;
+const card = (k,v,sub="") => `<div class="card"><div class="k">${k}</div>
+  <div class="v">${v} <small>${esc(sub)}</small></div></div>`;
+document.getElementById("ovCards").innerHTML =
+  card("图片总量", s.n_images.toLocaleString()) +
+  card("旧叶子类", s.n_old) + card("新叶子类", s.n_new) +
+  Object.entries(relStats).map(([k,v]) =>
+    card(relLabels[k]||k, v, `<span class="tag ${k}" style="background:${REL_COLOR[k]}">关系</span>`)).join("") +
+  card("规则问题", s.n_issues, s.n_issues_error ? `${s.n_issues_error} 个错误` : "无错误") +
+  card("流水线耗时", s.elapsed_sec + "s");
+
+const issues = D.issues;
+const issueBox = document.getElementById("issueSummary");
+if (!issues.length) {
+  issueBox.innerHTML = `<p><span class="tag ok">通过</span> 改版说明前后一致，
+    旧类去向与新类来源均完整覆盖，无矛盾。</p>`;
+} else {
+  issueBox.innerHTML = `<div class="scroll"><table>
+    <tr><th>级别</th><th>代码</th><th class="l">说明</th></tr>` +
+    issues.map(i => `<tr><td><span class="tag ${i.level}">${i.level}</span></td>
+      <td>${esc(i.code)}</td><td class="l">${esc(i.message)}</td></tr>`).join("") +
+    "</table></div>";
+}
+
+const a = D.acceptance;
+const accCard = (k,v,sub="") => `<div class="card"><div class="k">${k}</div>
+  <div class="v">${v}</div><div class="k" style="margin-top:4px">${sub}</div></div>`;
+document.getElementById("acceptCards").innerHTML =
+  accCard("拆分自动归类准确率（人工重标验收）",
+    pct(a.resolver.auto_accuracy_on_human_split, 2),
+    `均匀瞎猜基线 ${pct(a.resolver.uniform_guess_baseline,1)}，提升 ` +
+    pct(a.resolver.lift_vs_baseline,1)) +
+  accCard("整体自动转换准确率（人工重标验收）",
+    pct(a.resolver.overall_auto_accuracy_on_human, 2),
+    `拆分家族验收样本 ${a.resolver.n_evaluated_split_human} 张`) +
+  accCard("留给人工复核的比例", pct(a.review.review_rate_all, 2),
+    `${a.review.n_review.toLocaleString()} 张，拆分家族内复核率 ` +
+    pct(a.review.split_review_rate,1)) +
+  accCard("自动转换标签错误率（训练集金标准）",
+    pct(a.converted_label_error_on_train, 2),
+    "即自动转换带进新模型训练的噪声水平") +
+  accCard("队列兜底猜测错误率（测试集）",
+    pct(a.review.fallback_guess_error_on_test, 2),
+    "未过置信阈值但用最高概率猜测的那部分") +
+  accCard("未训练拆分家族", a.resolver.fallback_families,
+    `已训练 ${a.resolver.trained_families} 个，未训练的整家族进人工`);
+
+// ---------- 转换情况 ----------
+const famRows = D.family_stats;
+document.getElementById("familyTable").innerHTML =
+  `<tr><th class="l">旧类（拆分前）</th><th>拆成</th><th>图片量</th>
+   <th>自动归类</th><th>复核量</th><th>复核率</th><th>平均置信(全部)</th>
+   <th>平均置信(自动)</th><th>状态</th></tr>` +
+  famRows.map(f => `<tr>
+    <td class="l">${esc(f.old_id)}</td>
+    <td>${f.new_ids.length} 个</td><td>${f.n_total.toLocaleString()}</td>
+    <td class="good">${f.n_auto.toLocaleString()}</td>
+    <td class="bad">${f.n_review.toLocaleString()}</td>
+    <td>${pct(f.review_rate)}</td>
+    <td>${f3(f.mean_conf_all)}</td>
+    <td>${f3(f.mean_conf_auto)}</td>
+    <td>${f.trained ? '<span class="tag ok">已训练</span>'
+                    : '<span class="tag warning">整族人工</span>'}</td></tr>`).join("");
+
+const edgeRel = {};
+D.edges.forEach(e => { edgeRel[e.new] = e.relation; });
+function classTable() {
+  const q = document.getElementById("classSearch").value.trim().toLowerCase();
+  const rf = document.getElementById("classRelFilter").value;
+  const rows = D.per_new_class.filter(r => {
+    const rel = edgeRel[r.new_id] || "";
+    const group = rel==="split"?"split":rel==="merge"?"merge":"other";
+    if (rf && group !== rf) return false;
+    if (q && !(r.new_name.toLowerCase().includes(q) || r.new_id.toLowerCase().includes(q)))
+      return false;
+    return true;
+  });
+  document.getElementById("classTable").innerHTML =
+    `<tr><th class="l">新类</th><th>来源关系</th><th class="l">来源旧类</th>
+     <th>自动转换量</th><th>待复核候选</th><th>平均置信</th><th>测试支持数</th></tr>` +
+    rows.map(r => {
+      const rel = edgeRel[r.new_id] || "one_to_one";
+      return `<tr>
+        <td class="l">${esc(r.new_name)}<br><span class="muted">${esc(r.new_id)}</span></td>
+        <td><span class="tag ${rel}">${REL_NAME[rel]||rel}</span></td>
+        <td class="l muted">${r.source_names.map(esc).join("、")||"—"}</td>
+        <td>${r.n_auto.toLocaleString()}</td>
+        <td>${r.n_review_candidate.toLocaleString()}</td>
+        <td>${f3(r.mean_conf)}</td><td>${r.support_in_test}</td></tr>`;
+    }).join("");
+}
+document.getElementById("classSearch").oninput = classTable;
+document.getElementById("classRelFilter").onchange = classTable;
+classTable();
+
+// ---------- 模型对比 ----------
+const models = Object.keys(D.evaluations);
+const md = D.model_display;
+document.getElementById("modelTable").innerHTML =
+  `<tr><th class="l">模型</th><th>训练样本量</th><th>准确率</th><th>宏F1</th>
+   <th>宏精确率</th><th>宏召回率</th><th>测试样本</th></tr>` +
+  models.map(m => {
+    const o = D.evaluations[m].overall;
+    return `<tr><td class="l">${esc(md[m]||m)}</td>
+      <td>${(s.train_sizes[m] ?? "—").toLocaleString?.() ?? s.train_sizes[m] ?? "—"}</td>
+      <td>${pct(o.accuracy,2)}</td><td>${f3(o.macro_f1)}</td>
+      <td>${f3(o.macro_precision)}</td><td>${f3(o.macro_recall)}</td>
+      <td>${o.n_test.toLocaleString()}</td></tr>`;
+  }).join("");
+
+const groups = ["split","merge","other"];
+const groupName = {split:"一拆多产生的类", merge:"多合一产生的类", other:"一对一/改名/挪位置"};
+let ghtml = `<tr><th class="l">模型</th>` +
+  groups.map(g=>`<th>${groupName[g]} 宏F1</th>`).join("") +
+  groups.map(g=>`<th>${groupName[g]} 准确率</th>`).join("") + "</tr>";
+models.forEach(m => {
+  const gm = D.evaluations[m].groups;
+  ghtml += `<tr><td class="l">${esc(md[m]||m)}</td>` +
+    groups.map(g => `<td>${gm[g]?f3(gm[g].macro_f1):"—"}</td>`).join("") +
+    groups.map(g => `<td>${gm[g]?pct(gm[g].accuracy,2):"—"}</td>`).join("") + "</tr>";
+});
+document.getElementById("groupTable").innerHTML = ghtml;
+
+document.getElementById("dropTable").innerHTML =
+  `<tr><th class="l">模型</th><th>保留子集准确率</th><th>测试覆盖率</th>
+   <th>丢弃的类数</th><th>折算后有效准确率</th><th>不丢弃时准确率</th><th>差距</th></tr>` +
+  models.map(m => {
+    const d = D.evaluations[m].drop_splits;
+    const full = D.evaluations[m].overall.accuracy;
+    const delta = d.effective_accuracy - full;
+    return `<tr><td class="l">${esc(md[m]||m)}</td>
+      <td>${pct(d.kept_accuracy,2)}</td><td>${pct(d.coverage,1)}</td>
+      <td>${d.dropped_n_classes}</td>
+      <td class="bad">${pct(d.effective_accuracy,2)}</td>
+      <td>${pct(full,2)}</td>
+      <td class="delta-neg">${pct(delta,2)}</td></tr>`;
+  }).join("");
+
+// ---------- 逐类指标 ----------
+const selA = document.getElementById("pcModelA"), selB = document.getElementById("pcModelB");
+models.forEach(m => {
+  [selA, selB].forEach(sel => {
+    const o = document.createElement("option");
+    o.value = m; o.textContent = md[m] || m; sel.appendChild(o);
+  });
+});
+selA.value = "old_projected"; selB.value = "new_auto";
+function pcTable() {
+  const q = document.getElementById("pcSearch").value.trim().toLowerCase();
+  const ea = Object.fromEntries(D.evaluations[selA.value].per_class.map(x=>[x.new_id,x]));
+  const eb = Object.fromEntries(D.evaluations[selB.value].per_class.map(x=>[x.new_id,x]));
+  const rows = D.per_new_class.filter(r =>
+    !q || r.new_name.toLowerCase().includes(q) || r.new_id.toLowerCase().includes(q));
+  const dCls = v => v == null ? "" : v > 0 ? "delta-pos" : v < 0 ? "delta-neg" : "";
+  const dF = v => v == null ? "—" : (v>0?"+":"") + v.toFixed(3);
+  document.getElementById("pcTable").innerHTML =
+    `<tr><th class="l">新类</th><th>关系</th><th>支持数</th>
+     <th>${esc(md[selA.value])} F1</th><th>${esc(md[selB.value])} F1</th><th>F1 差</th>
+     <th>${esc(md[selA.value])} 召回</th><th>${esc(md[selB.value])} 召回</th>
+     <th>召回差</th></tr>` +
+    rows.map(r => {
+      const x = ea[r.new_id], y = eb[r.new_id];
+      const rel = edgeRel[r.new_id] || "one_to_one";
+      const df1 = (x.f1!=null&&y.f1!=null) ? y.f1-x.f1 : null;
+      const drc = (x.recall!=null&&y.recall!=null) ? y.recall-x.recall : null;
+      return `<tr><td class="l">${esc(r.new_name)}<br>
+        <span class="muted">${esc(r.new_id)}</span></td>
+        <td><span class="tag ${rel}">${REL_NAME[rel]||rel}</span></td>
+        <td>${y.support}</td>
+        <td>${f3(x.f1)}</td><td>${f3(y.f1)}</td>
+        <td class="${dCls(df1)}">${dF(df1)}</td>
+        <td>${f3(x.recall)}</td><td>${f3(y.recall)}</td>
+        <td class="${dCls(drc)}">${dF(drc)}</td></tr>`;
+    }).join("");
+}
+pcSearch.oninput = pcTable; selA.onchange = pcTable; selB.onchange = pcTable;
+pcTable();
+
+// ---------- 关系图 (SVG, 左右两列叶子 + 按关系着色的边) ----------
+let gState = {scale:1, tx:0, ty:0, drawn:false};
+function drawGraph(force) {
+  if (gState.drawn && !force) return;
+  gState.drawn = true;
+  const svg = document.getElementById("graphSvg");
+  const W = svg.clientWidth, H = svg.clientHeight;
+  const oldLeaves = D.old_nodes.filter(n=>n.is_leaf);
+  const newLeaves = D.new_nodes.filter(n=>n.is_leaf);
+  const rowH = 15, pad = 40, colX = {old: 30, new: W - 300};
+  const contentH = Math.max(oldLeaves.length, newLeaves.length) * rowH + pad*2;
+  svg.setAttribute("viewBox", `0 0 ${W} ${Math.max(H, contentH)}`);
+  svg.innerHTML = `<g id="viewport">
+    <g id="edges"></g><g id="oldCol"></g><g id="newCol"></g></g>`;
+  const NS = "http://www.w3.org/2000/svg";
+  const oldPos = {}, newPos = {};
+  oldLeaves.forEach((n,i) => oldPos[n.id] = pad + i*rowH + 8);
+  newLeaves.forEach((n,i) => newPos[n.id] = pad + i*rowH + 8);
+
+  const edgesG = document.getElementById("edges");
+  D.edges.forEach(e => {
+    const y1 = oldPos[e.old], y2 = newPos[e.new];
+    const x1 = colX.old + 200, x2 = colX.new;
+    const mx = (x1+x2)/2;
+    const path = document.createElementNS(NS,"path");
+    path.setAttribute("d",`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`);
+    path.setAttribute("class","edge");
+    path.setAttribute("stroke", REL_COLOR[e.relation]);
+    path.dataset.old = e.old; path.dataset.new = e.new;
+    path.dataset.rel = e.relation;
+    edgesG.appendChild(path);
+  });
+  const makeNode = (col, n, x, y) => {
+    const g = document.createElementNS(NS,"g");
+    g.setAttribute("class",`g-node g-${col}-node`);
+    g.setAttribute("transform",`translate(${x},${y-9})`);
+    const rect = document.createElementNS(NS,"rect");
+    rect.setAttribute("width",200); rect.setAttribute("height",13);
+    rect.setAttribute("rx",3);
+    const t = document.createElementNS(NS,"text");
+    t.setAttribute("x",5); t.setAttribute("y",10.5);
+    t.textContent = n.name.length > 26 ? n.name.slice(0,25)+"…" : n.name;
+    g.appendChild(rect); g.appendChild(t);
+    g.dataset.id = n.id;
+    g.dataset.full = n.path;
+    document.getElementById(col+"Col").appendChild(g);
+  };
+  oldLeaves.forEach(n => makeNode("old", n, colX.old, oldPos[n.id]));
+  newLeaves.forEach(n => makeNode("new", n, colX.new, newPos[n.id]));
+
+  // 高亮/过滤
+  const tip = document.getElementById("tip");
+  function applyFilter() {
+    const q = document.getElementById("graphSearch").value.trim().toLowerCase();
+    const rf = document.getElementById("relFilter").value;
+    const matchOld = new Set(), matchNew = new Set();
+    D.edges.forEach(e => {
+      if (rf && e.relation !== rf) return;
+      if (!q || e.old_name.toLowerCase().includes(q) || e.old.toLowerCase().includes(q)
+          || e.new_name.toLowerCase().includes(q) || e.new.toLowerCase().includes(q)) {
+        matchOld.add(e.old); matchNew.add(e.new);
+      }
+    });
+    document.querySelectorAll(".edge").forEach(p => {
+      const hit = matchOld.has(p.dataset.old) && matchNew.has(p.dataset.new)
+                  && (!rf || p.dataset.rel === rf);
+      p.classList.toggle("dim", !hit);
+      p.classList.toggle("hl", hit && (q || rf));
+    });
+    document.querySelectorAll(".g-node").forEach(g => {
+      const id = g.dataset.id;
+      const hit = matchOld.has(id) || matchNew.has(id);
+      g.classList.toggle("dim", !hit);
+    });
+  }
+  document.getElementById("graphSearch").oninput = applyFilter;
+  document.getElementById("relFilter").onchange = applyFilter;
+
+  document.querySelectorAll(".g-node").forEach(g => {
+    g.addEventListener("mouseenter", ev => {
+      const id = g.dataset.id;
+      const rels = D.edges.filter(e => e.old===id || e.new===id);
+      tip.innerHTML = `<b>${esc(g.dataset.full)}</b><br>` +
+        rels.map(e => `${esc(e.old_name)} → ${esc(e.new_name)} ` +
+          `<span style="color:${REL_COLOR[e.relation]}">${REL_NAME[e.relation]}</span>`)
+          .join("<br>");
+      tip.style.display = "block";
+    });
+    g.addEventListener("mousemove", ev => {
+      const r = document.getElementById("graphWrap").getBoundingClientRect();
+      tip.style.left = (ev.clientX - r.left + 14) + "px";
+      tip.style.top = (ev.clientY - r.top + 14) + "px";
+    });
+    g.addEventListener("mouseleave", () => tip.style.display = "none");
+  });
+
+  // 缩放与平移
+  const vp = document.getElementById("viewport");
+  const apply = () => vp.setAttribute("transform",
+    `translate(${gState.tx},${gState.ty}) scale(${gState.scale})`);
+  svg.onwheel = ev => {
+    ev.preventDefault();
+    const k = ev.deltaY < 0 ? 1.12 : 1/1.12;
+    gState.scale = Math.min(8, Math.max(.2, gState.scale*k));
+    apply();
+  };
+  let drag = null;
+  svg.addEventListener("mousedown", ev => {
+    drag = {x: ev.clientX, y: ev.clientY, tx: gState.tx, ty: gState.ty};
+    svg.classList.add("drag");
+  });
+  window.addEventListener("mousemove", ev => {
+    if (!drag) return;
+    gState.tx = drag.tx + ev.clientX - drag.x;
+    gState.ty = drag.ty + ev.clientY - drag.y;
+    apply();
+  });
+  window.addEventListener("mouseup", () => { drag=null; svg.classList.remove("drag"); });
+}
+window.addEventListener("resize", () => drawGraph(true));
+</script>
+</body>
+</html>

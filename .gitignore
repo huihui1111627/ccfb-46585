@@ -16,3 +16,13 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+
+# 仿真数据与流水线产物 (体积大, 由命令重新生成)
+data/
+data_quick/
+outputs/
+outputs_quick/
+data_dbg/
+*.npy
+*.npz
+!tests/**/*.npz
